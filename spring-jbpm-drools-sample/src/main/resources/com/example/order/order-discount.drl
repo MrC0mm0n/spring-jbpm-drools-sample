@@ -1,0 +1,74 @@
+package com.example.order;
+
+import com.example.order.model.Order;
+
+rule "Gold Customer Discount"
+    ruleflow-group "discount-rules"
+    salience 100
+    no-loop true
+    when
+        $order : Order( "GOLD".equalsIgnoreCase(customerTier) )
+    then
+        double pct = 20.0;
+        double discount = Math.round($order.getAmount() * (pct / 100.0) * 100.0) / 100.0;
+        double finalAmt = Math.round(($order.getAmount() - discount) * 100.0) / 100.0;
+        $order.setDiscountPercent(pct);
+        $order.setDiscountAmount(discount);
+        $order.setFinalAmount(finalAmt);
+        $order.setDecisionMessage("Applied 20% GOLD customer discount");
+        update($order);
+end
+
+rule "Silver Customer Discount"
+    ruleflow-group "discount-rules"
+    salience 90
+    no-loop true
+    when
+        $order : Order( "SILVER".equalsIgnoreCase(customerTier) )
+    then
+        double pct = 10.0;
+        double discount = Math.round($order.getAmount() * (pct / 100.0) * 100.0) / 100.0;
+        double finalAmt = Math.round(($order.getAmount() - discount) * 100.0) / 100.0;
+        $order.setDiscountPercent(pct);
+        $order.setDiscountAmount(discount);
+        $order.setFinalAmount(finalAmt);
+        $order.setDecisionMessage("Applied 10% SILVER customer discount");
+        update($order);
+end
+
+rule "Regular Customer Discount"
+    ruleflow-group "discount-rules"
+    salience 80
+    no-loop true
+    when
+        $order : Order( customerTier == null || (!"GOLD".equalsIgnoreCase(customerTier) && !"SILVER".equalsIgnoreCase(customerTier)) )
+    then
+        double pct = 0.0;
+        $order.setDiscountPercent(pct);
+        $order.setDiscountAmount(0.0);
+        $order.setFinalAmount(Math.round($order.getAmount() * 100.0) / 100.0);
+        $order.setDecisionMessage("No discount applied for REGULAR tier");
+        update($order);
+end
+
+rule "Auto Approve Orders Under Limit"
+    ruleflow-group "discount-rules"
+    salience 50
+    no-loop true
+    when
+        $order : Order( finalAmount <= 1000.0 )
+    then
+        $order.setApproved(true);
+        $order.setDecisionMessage($order.getDecisionMessage() + " - auto-approved (final amount <= 1000)");
+end
+
+rule "Manual Review High Value Orders"
+    ruleflow-group "discount-rules"
+    salience 50
+    no-loop true
+    when
+        $order : Order( finalAmount > 1000.0 )
+    then
+        $order.setApproved(false);
+        $order.setDecisionMessage($order.getDecisionMessage() + " - requires manual review (final amount > 1000)");
+end

@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                   xmlns:drools="http://www.jboss.org/drools"
+                   id="Definitions_OrderApproval"
+                   targetNamespace="http://www.jboss.org/drools"
+                   expressionLanguage="http://www.mvel.org/2.0"
+                   typeLanguage="http://www.java.com/javaTypes">
+
+    <bpmn2:itemDefinition id="ItemDefinition_Order" structureRef="com.example.order.model.Order"/>
+
+    <bpmn2:process id="orderApproval"
+                   name="Order Approval Process"
+                   isExecutable="true"
+                   processType="Public"
+                   drools:packageName="com.example.order">
+
+        <bpmn2:property id="order" itemSubjectRef="ItemDefinition_Order" name="order"/>
+
+        <!-- Start Event -->
+        <bpmn2:startEvent id="StartEvent_1" name="Order Received">
+            <bpmn2:outgoing>Flow_Start_To_Rules</bpmn2:outgoing>
+        </bpmn2:startEvent>
+
+        <!-- Business Rule Task (invokes Drools ruleflow-group) -->
+        <bpmn2:businessRuleTask id="BusinessRuleTask_Discount"
+                                name="Calculate Discount &amp; Eligibility"
+                                implementation="http://www.jboss.org/drools/rule"
+                                drools:ruleFlowGroup="discount-rules">
+            <bpmn2:incoming>Flow_Start_To_Rules</bpmn2:incoming>
+            <bpmn2:outgoing>Flow_Rules_To_Gateway</bpmn2:outgoing>
+            <bpmn2:ioSpecification id="InputOutputSpecification_Rules">
+                <bpmn2:dataInput id="DataInput_OrderIn"
+                                 name="order"
+                                 itemSubjectRef="ItemDefinition_Order"/>
+                <bpmn2:dataOutput id="DataOutput_OrderOut"
+                                  name="order"
+                                  itemSubjectRef="ItemDefinition_Order"/>
+                <bpmn2:inputSet id="InputSet_Rules">
+                    <bpmn2:dataInputRefs>DataInput_OrderIn</bpmn2:dataInputRefs>
+                </bpmn2:inputSet>
+                <bpmn2:outputSet id="OutputSet_Rules">
+                    <bpmn2:dataOutputRefs>DataOutput_OrderOut</bpmn2:dataOutputRefs>
+                </bpmn2:outputSet>
+            </bpmn2:ioSpecification>
+            <bpmn2:dataInputAssociation id="DataInputAssociation_OrderIn">
+                <bpmn2:sourceRef>order</bpmn2:sourceRef>
+                <bpmn2:targetRef>DataInput_OrderIn</bpmn2:targetRef>
+            </bpmn2:dataInputAssociation>
+            <bpmn2:dataOutputAssociation id="DataOutputAssociation_OrderOut">
+                <bpmn2:sourceRef>DataOutput_OrderOut</bpmn2:sourceRef>
+                <bpmn2:targetRef>order</bpmn2:targetRef>
+            </bpmn2:dataOutputAssociation>
+        </bpmn2:businessRuleTask>
+
+        <!-- Exclusive Gateway -->
+        <bpmn2:exclusiveGateway id="ExclusiveGateway_Approved"
+                                name="Auto-Approved?"
+                                gatewayDirection="Diverging">
+            <bpmn2:incoming>Flow_Rules_To_Gateway</bpmn2:incoming>
+            <bpmn2:outgoing>Flow_Gateway_To_Approve</bpmn2:outgoing>
+            <bpmn2:outgoing>Flow_Gateway_To_Review</bpmn2:outgoing>
+        </bpmn2:exclusiveGateway>
+
+        <!-- Auto-Approve Script Task -->
+        <bpmn2:scriptTask id="ScriptTask_Approve" name="Auto-Approve Order" scriptFormat="http://www.java.com/java">
+            <bpmn2:incoming>Flow_Gateway_To_Approve</bpmn2:incoming>
+            <bpmn2:outgoing>Flow_Approve_To_End</bpmn2:outgoing>
+            <bpmn2:script>order.setStatus("APPROVED");</bpmn2:script>
+        </bpmn2:scriptTask>
+
+        <!-- Manual Review Script Task -->
+        <bpmn2:scriptTask id="ScriptTask_Review" name="Flag for Manual Review" scriptFormat="http://www.java.com/java">
+            <bpmn2:incoming>Flow_Gateway_To_Review</bpmn2:incoming>
+            <bpmn2:outgoing>Flow_Review_To_End</bpmn2:outgoing>
+            <bpmn2:script>order.setStatus("MANUAL_REVIEW");</bpmn2:script>
+        </bpmn2:scriptTask>
+
+        <!-- End Events -->
+        <bpmn2:endEvent id="EndEvent_Approved" name="Order Approved">
+            <bpmn2:incoming>Flow_Approve_To_End</bpmn2:incoming>
+        </bpmn2:endEvent>
+
+        <bpmn2:endEvent id="EndEvent_Review" name="Pending Manual Review">
+            <bpmn2:incoming>Flow_Review_To_End</bpmn2:incoming>
+        </bpmn2:endEvent>
+
+        <!-- Sequence Flows -->
+        <bpmn2:sequenceFlow id="Flow_Start_To_Rules"
+                            sourceRef="StartEvent_1"
+                            targetRef="BusinessRuleTask_Discount"/>
+        <bpmn2:sequenceFlow id="Flow_Rules_To_Gateway"
+                            sourceRef="BusinessRuleTask_Discount"
+                            targetRef="ExclusiveGateway_Approved"/>
+        <bpmn2:sequenceFlow id="Flow_Gateway_To_Approve"
+                            name="Yes"
+                            sourceRef="ExclusiveGateway_Approved"
+                            targetRef="ScriptTask_Approve">
+            <bpmn2:conditionExpression xsi:type="bpmn2:tFormalExpression" language="http://www.java.com/java">return order.isApproved();</bpmn2:conditionExpression>
+        </bpmn2:sequenceFlow>
+        <bpmn2:sequenceFlow id="Flow_Gateway_To_Review"
+                            name="No"
+                            sourceRef="ExclusiveGateway_Approved"
+                            targetRef="ScriptTask_Review">
+            <bpmn2:conditionExpression xsi:type="bpmn2:tFormalExpression" language="http://www.java.com/java">return !order.isApproved();</bpmn2:conditionExpression>
+        </bpmn2:sequenceFlow>
+        <bpmn2:sequenceFlow id="Flow_Approve_To_End"
+                            sourceRef="ScriptTask_Approve"
+                            targetRef="EndEvent_Approved"/>
+        <bpmn2:sequenceFlow id="Flow_Review_To_End"
+                            sourceRef="ScriptTask_Review"
+                            targetRef="EndEvent_Review"/>
+    </bpmn2:process>
+
+<bpmndi:BPMNDiagram id="BPMNDiagram_orderApproval">
+    <bpmndi:BPMNPlane bpmnElement="orderApproval" id="BPMNPlane_orderApproval">
+        <bpmndi:BPMNShape bpmnElement="StartEvent_1" id="Shape_StartEvent_1">
+            <dc:Bounds height="36" width="36" x="160" y="162"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="BusinessRuleTask_Discount" id="Shape_BusinessRuleTask_Discount">
+            <dc:Bounds height="80" width="100" x="276" y="140"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="ExclusiveGateway_Approved" id="Shape_ExclusiveGateway_Approved">
+            <dc:Bounds height="50" width="50" x="456" y="155"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="ScriptTask_Approve" id="Shape_ScriptTask_Approve">
+            <dc:Bounds height="80" width="100" x="586" y="140"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="ScriptTask_Review" id="Shape_ScriptTask_Review">
+            <dc:Bounds height="80" width="100" x="766" y="140"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="EndEvent_Approved" id="Shape_EndEvent_Approved">
+            <dc:Bounds height="36" width="36" x="946" y="162"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNShape bpmnElement="EndEvent_Review" id="Shape_EndEvent_Review">
+            <dc:Bounds height="36" width="36" x="160" y="312"/>
+        </bpmndi:BPMNShape>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Start_To_Rules" id="Edge_Flow_Start_To_Rules">
+            <di:waypoint x="196" y="180"/>
+            <di:waypoint x="276" y="180"/>
+        </bpmndi:BPMNEdge>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Rules_To_Gateway" id="Edge_Flow_Rules_To_Gateway">
+            <di:waypoint x="376" y="180"/>
+            <di:waypoint x="456" y="180"/>
+        </bpmndi:BPMNEdge>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Gateway_To_Approve" id="Edge_Flow_Gateway_To_Approve">
+            <di:waypoint x="506" y="180"/>
+            <di:waypoint x="586" y="180"/>
+        </bpmndi:BPMNEdge>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Gateway_To_Review" id="Edge_Flow_Gateway_To_Review">
+            <di:waypoint x="506" y="180"/>
+            <di:waypoint x="766" y="180"/>
+        </bpmndi:BPMNEdge>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Approve_To_End" id="Edge_Flow_Approve_To_End">
+            <di:waypoint x="686" y="180"/>
+            <di:waypoint x="946" y="180"/>
+        </bpmndi:BPMNEdge>
+        <bpmndi:BPMNEdge bpmnElement="Flow_Review_To_End" id="Edge_Flow_Review_To_End">
+            <di:waypoint x="866" y="180"/>
+            <di:waypoint x="160" y="330"/>
+        </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+</bpmndi:BPMNDiagram></bpmn2:definitions>
